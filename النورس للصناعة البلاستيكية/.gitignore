@@ -1,0 +1,34 @@
+﻿# Build folders
+bin/
+obj/
+
+# Visual Studio
+.vs/
+
+*.user
+*.suo
+
+# VS Code
+.vscode/
+
+# Rider
+.idea/
+
+# Logs
+*.log
+
+# Publish
+publish/
+
+# Test
+TestResults/
+
+# NuGet
+packages/
+
+# OS files
+Thumbs.db
+.DS_Store
+
+# Secrets
+appsettings.Development.json

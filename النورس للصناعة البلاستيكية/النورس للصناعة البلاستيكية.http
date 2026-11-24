@@ -1,0 +1,6 @@
+@النورس_للصناعة_البلاستيكية_HostAddress = http://localhost:5077
+
+GET {{النورس_للصناعة_البلاستيكية_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
