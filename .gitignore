@@ -1,5 +1,36 @@
-n.vs/nbin/
+﻿# Build folders
+bin/
 obj/
-n.vs/nbin/
-obj/
-'n../.vs/
+
+# Visual Studio
+.vs/
+
+*.user
+*.suo
+
+# VS Code
+.vscode/
+
+# Rider
+.idea/
+
+# Logs
+*.log
+
+# Publish
+publish/
+
+# Test
+TestResults/
+
+# NuGet
+packages/
+
+# OS files
+Thumbs.db
+.DS_Store
+
+# Secrets
+appsettings.Development.json
+
+.env

@@ -20,7 +20,29 @@ jobs:
           dotnet-version: '9.0.x'
 
       - name: Restore dependencies
-        run: dotnet restore AlNawras.Api.sln
+        run: dotnet restore AlNawras.Api/AlNawras.Api.csproj
 
       - name: Build
-        run: dotnet build AlNawras.Api.sln --no-restore
+        run: dotnet build AlNawras.Api/AlNawras.Api.csproj --no-restore --configuration Release
+
+      - name: Prepare environment and run Docker Compose
+        run: |
+          cp .env.example .env
+          docker compose up -d --build
+
+      - name: Health check
+        run: |
+          for i in {1..15}; do
+            if curl -fsS http://localhost:8080/health; then
+              echo "Health check passed!"
+              exit 0
+            fi
+            echo "Waiting for API to be ready..."
+            sleep 5
+          done
+          docker compose logs
+          exit 1
+
+      - name: Stop containers
+        if: always()
+        run: docker compose down -v
