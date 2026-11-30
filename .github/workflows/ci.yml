@@ -2,7 +2,7 @@ name: ASP.NET Core CI
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, ci/failure-proof ]
   pull_request:
     branches: [ main, master ]
 
@@ -46,3 +46,6 @@ jobs:
       - name: Stop containers
         if: always()
         run: docker compose down -v
+
+      - name: Intentional CI Failure Proof
+        run: exit 1
