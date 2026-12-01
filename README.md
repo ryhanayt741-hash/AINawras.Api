@@ -30,7 +30,10 @@ dotnet ef database update --project AlNawras.Api
 ## التحقق من عمل التطبيق
 - فحص الجاهزية (Health Check): افتحي الرابط http://localhost:8080/health (يجب أن يعيد Healthy).
 - توثيق الواجهة (OpenAPI / Swagger): متاح في بيئة التطوير عبر http://localhost:8080/openapi/v1.json.
-
+## CI/CD Pipeline Proof
+- Failed Run URL: [
+- <img width="1776" height="916" alt="image" src="https://github.com/user-attachments/assets/94634dea-d6a7-4ead-be31-d06a58d47d45" /> 
+]
 ---
 
 ## إيقاف التشغيل
