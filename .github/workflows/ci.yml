@@ -46,3 +46,32 @@ jobs:
       - name: Stop containers
         if: always()
         run: docker compose down -v
+
+  deploy-staging:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: staging
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Validate Staging Compose Configuration
+        env:
+          MYSQL_ROOT_PASSWORD: ${{ secrets.MYSQL_ROOT_PASSWORD }}
+          MYSQL_DATABASE: ${{ secrets.MYSQL_DATABASE }}
+          MYSQL_USER: ${{ secrets.MYSQL_USER }}
+          MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
+        run: |
+          docker compose -f docker-compose.staging.yml config --quiet
+
+      - name: Deploy & Post-Deploy Healthcheck
+        env:
+          STAGING_URL: ${{ vars.STAGING_URL }}
+        run: |
+          if [ -z "$STAGING_URL" ]; then
+            echo "Declared Blocker: No live Staging server/host is provisioned yet. Skipping remote curl healthcheck."
+            exit 0
+          fi
+          curl -fsS "$STAGING_URL/health" || exit 1

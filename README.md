@@ -38,3 +38,18 @@ dotnet ef database update --project AlNawras.Api
 docker compose down
 لإيقاف الحاويات وحذف بيانات قاعدة البيانات التجريبية بالكامل:
 docker compose down -v
+
+
+## Staging Environment & Deployment
+
+- Configuration File: docker-compose.staging.yml (runs AlNawras.Api with ASPNETCORE_ENVIRONMENT=Staging alongside MySQL 8.0).
+- GitHub Environment: staging (triggered automatically on pushes to main after the build job succeeds).
+- Secrets & Variables: Managed securely via GitHub Environment Secrets (MYSQL_ROOT_PASSWORD, MYSQL_DATABASE, MYSQL_USER, MYSQL_PASSWORD, and ConnectionStrings__DefaultConnection) — no credentials are hardcoded in the repository.
+- Healthcheck Endpoint: /health (verified via curl -fsS <STAGING_URL>/health).
+
+### Declared Blocker (عائق معلن)
+- Status: Live Staging deployment is currently blocked due to the unavailability of a hosted server/VPS.
+- Required to Unblock:
+  1. Hosting / VPS: A Linux server (e.g., Ubuntu) with Docker and Docker Compose installed, exposing port 80/443 (or 8080).
+  2. Domain & Access: A staging subdomain (e.g., staging-api.alnawras.example) with HTTPS/reverse-proxy access restricted to authorized team members.
+  3. Deployment Credentials: SSH access credentials (STAGING_HOST, STAGING_USER, STAGING_SSH_KEY) and the STAGING_URL variable configured in the staging GitHub Environment.
