@@ -53,3 +53,14 @@ docker compose down -v
   1. Hosting / VPS: A Linux server (e.g., Ubuntu) with Docker and Docker Compose installed, exposing port 80/443 (or 8080).
   2. Domain & Access: A staging subdomain (e.g., staging-api.alnawras.example) with HTTPS/reverse-proxy access restricted to authorized team members.
   3. Deployment Credentials: SSH access credentials (STAGING_HOST, STAGING_USER, STAGING_SSH_KEY) and the STAGING_URL variable configured in the staging GitHub Environment.
+ 
+---
+## CI/CD Pipeline Proof
+
+### 1. Successful CI & Staging Validation Run (main branch)
+- Run URL:[<img width="1820" height="811" alt="image" src="https://github.com/user-attachments/assets/c2c78f0e-a127-4662-8242-ab178ba76ead" />
+]
+
+ ### 2. Intentional Failure Proof (ci/failure-proof branch)
+- Run URL:[<img width="1776" height="916" alt="image" src="https://github.com/user-attachments/assets/600e5bc1-a8f4-4228-92ab-fcd185901f0c" />
+]
