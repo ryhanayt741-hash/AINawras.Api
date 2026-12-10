@@ -4,8 +4,6 @@ using Identity.Application.Employees.DTOs;
 using Identity.Application.Employees.Services;
 using Identity.Domain.Entities;
 using Identity.Infrastructure.Persistence;
-
-
 using Microsoft.EntityFrameworkCore;
 
 namespace Identity.Infrastructure.Employees;
@@ -32,20 +30,21 @@ public class EmployeeService : IEmployeeService
         return Result<List<EmployeeDto>>.Success(result);
     }
 
-    public async Task<Result<EmployeeDto>> CreateAsync(CreateEmployeeRequest request, uint actorAccountId, string? ip, CancellationToken ct = default)
+    public async Task<Result<EmployeeDto>> CreateAsync(CreateEmployeeRequest request, ulong actorUserId, CancellationToken ct = default)
     {
         var username = request.Username.Trim().ToLower();
         if (await _db.UserAccounts.AnyAsync(a => a.Username == username, ct))
             return Result<EmployeeDto>.Failure("اسم المستخدم مستخدم مسبقاً.", 409);
 
-        var role = await _db.Roles.FirstOrDefaultAsync(r => r.RoleId == request.RoleId && r.IsActive, ct);
+        var role = await _db.Roles.FirstOrDefaultAsync(r => r.RoleId == request.RoleId, ct);
         if (role is null)
-            return Result<EmployeeDto>.Failure("الدور المحدد غير موجود أو معطّل.", 400);
+            return Result<EmployeeDto>.Failure("الدور المحدد غير موجود.", 400);
 
         var account = new UserAccount
         {
             Username = username,
             PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password),
+            DisplayName = request.DisplayName.Trim(),
             AccountKind = "EMPLOYEE",
             IsActive = true,
             TokenVersion = 1
@@ -56,12 +55,10 @@ public class EmployeeService : IEmployeeService
 
         var employee = new Employee
         {
-            AccountId = account.AccountId,
+            UserId = account.UserId,
             AccountKind = "EMPLOYEE",
             RoleId = role.RoleId,
-            FullName = request.FullName.Trim(),
-            Phone = request.Phone?.Trim(),
-            JobTitle = request.JobTitle?.Trim()
+            Phone = request.Phone?.Trim()
         };
 
         _db.Employees.Add(employee);
@@ -70,148 +67,160 @@ public class EmployeeService : IEmployeeService
         _db.HistoryEvents.Add(new HistoryEvent
         {
             EntityType = "employee",
-            EntityId = employee.EmployeeId,
-            Action = "CREATE",
-            ActorId = actorAccountId,
-            IpAddress = ip,
-            Note = $"إنشاء موظف جديد: {employee.FullName} بدور {role.Name}"
+            EntityId = employee.UserId,
+            Action = "Create",
+            ActorId = actorUserId,
+            Reason = $"إنشاء موظف جديد: {account.DisplayName} بدور {role.RoleName}"
         });
         await _db.SaveChangesAsync(ct);
 
         var all = await GetAllAsync(ct);
-        return Result<EmployeeDto>.Success(all.Value!.First(e => e.EmployeeId == employee.EmployeeId));
+        return Result<EmployeeDto>.Success(all.Value!.First(e => e.UserId == employee.UserId));
     }
 
-    public async Task<Result<EmployeeDto>> UpdateAsync(uint employeeId, UpdateEmployeeRequest request, uint actorAccountId, string? ip, CancellationToken ct = default)
+    public async Task<Result<EmployeeDto>> UpdateAsync(ulong userId, UpdateEmployeeRequest request, ulong actorUserId, CancellationToken ct = default)
     {
         var employee = await _db.Employees
             .Include(e => e.Account)
             .Include(e => e.Role)
-            .FirstOrDefaultAsync(e => e.EmployeeId == employeeId, ct);
+            .FirstOrDefaultAsync(e => e.UserId == userId, ct);
 
         if (employee is null)
             return Result<EmployeeDto>.Failure("الموظف غير موجود.", 404);
 
-        var role = await _db.Roles.FirstOrDefaultAsync(r => r.RoleId == request.RoleId && r.IsActive, ct);
+        var role = await _db.Roles.FirstOrDefaultAsync(r => r.RoleId == request.RoleId, ct);
         if (role is null)
-            return Result<EmployeeDto>.Failure("الدور المحدد غير موجود أو معطّل.", 400);
+            return Result<EmployeeDto>.Failure("الدور المحدد غير موجود.", 400);
 
         // منع سحب دور ADMIN من آخر مدير نشط
-        if (employee.Role.Code == "ADMIN" && role.Code != "ADMIN" && employee.Account.IsActive)
+        if (employee.Role.RoleName.Equals("ADMIN", StringComparison.OrdinalIgnoreCase) &&
+            !role.RoleName.Equals("ADMIN", StringComparison.OrdinalIgnoreCase) &&
+            employee.Account.IsActive)
         {
             var activeAdminsCount = await _db.Employees
-                .CountAsync(e => e.Role.Code == "ADMIN" && e.Account.IsActive, ct);
+                .CountAsync(e => e.Role.RoleName == "ADMIN" && e.Account.IsActive, ct);
             if (activeAdminsCount <= 1)
                 return Result<EmployeeDto>.Failure("لا يمكن تغيير دور آخر مدير نظام نشط.", 400);
         }
-        employee.FullName = request.FullName.Trim();
+        employee.Account.DisplayName = request.DisplayName.Trim();
         employee.Phone = request.Phone?.Trim();
-        employee.JobTitle = request.JobTitle?.Trim();
         employee.RoleId = role.RoleId;
         employee.Account.TokenVersion += 1;
-        employee.Account.UpdatedAt = DateTime.UtcNow;
 
         _db.HistoryEvents.Add(new HistoryEvent
         {
             EntityType = "employee",
-            EntityId = employee.EmployeeId,
-            Action = "UPDATE",
-            ActorId = actorAccountId,
-            IpAddress = ip,
-            Note = $"تحديث بيانات الموظف: {employee.FullName}"
+            EntityId = employee.UserId,
+            Action = "Update",
+            ActorId = actorUserId,
+            Reason = $"تحديث بيانات الموظف: {employee.Account.DisplayName}"
         });
 
         await _db.SaveChangesAsync(ct);
 
         var all = await GetAllAsync(ct);
-        return Result<EmployeeDto>.Success(all.Value!.First(e => e.EmployeeId == employee.EmployeeId));
+        return Result<EmployeeDto>.Success(all.Value!.First(e => e.UserId == employee.UserId));
     }
 
-    public async Task<Result<EmployeeDto>> UpdatePermissionsAsync(uint employeeId, UpdateEmployeePermissionsRequest request, uint actorAccountId, string? ip, CancellationToken ct = default)
+    public async Task<Result<EmployeeDto>> UpdatePermissionsAsync(ulong userId, UpdateEmployeePermissionsRequest request, ulong actorUserId, CancellationToken ct = default)
     {
         var employee = await _db.Employees
             .Include(e => e.Account)
             .Include(e => e.Role)
                 .ThenInclude(r => r.RolePermissions)
+                    .ThenInclude(rp => rp.Permission)
             .Include(e => e.CustomPermissions)
-            .FirstOrDefaultAsync(e => e.EmployeeId == employeeId, ct);
+            .FirstOrDefaultAsync(e => e.UserId == userId, ct);
 
         if (employee is null)
             return Result<EmployeeDto>.Failure("الموظف غير موجود.", 404);
 
-        var allowedPermissionIds = employee.Role.RolePermissions
-            .Where(rp => rp.IsAllowedForRole)
-            .Select(rp => rp.PermissionId)
+        var allPermissions = await _db.Permissions.ToListAsync(ct);
+
+        // حساب الصلاحيات الناتجة للتحقق من قاعدة View قبل الحفظ
+        var resultingCodes = employee.Role.RolePermissions
+            .Where(rp => rp.IsAllowedForRole && rp.IsDefaultGranted)
+            .Select(rp => $"{rp.Permission.SectionCode}.{rp.Permission.ActionCode}")
             .ToHashSet();
 
         foreach (var item in request.Permissions)
         {
-            if (item.IsGranted && !allowedPermissionIds.Contains(item.PermissionId))
-                return Result<EmployeeDto>.Failure($"لا يمكن منح صلاحية غير مسموحة لدور الموظف ({employee.Role.Name}).", 400);
+            var perm = allPermissions.FirstOrDefault(p => p.PermissionId == item.PermissionId);
+            if (perm is null)
+                return Result<EmployeeDto>.Failure($"الصلاحية رقم {item.PermissionId} غير موجودة.", 400);
+
+            var code = $"{perm.SectionCode}.{perm.ActionCode}";
+            if (item.IsGranted) resultingCodes.Add(code);
+            else resultingCodes.Remove(code);
+        }
+
+        // التحقق من تبعية View لكل قسم
+        foreach (var section in resultingCodes.Select(c => c.Split('.')[0]).Distinct())
+        {
+            var hasOtherAction = resultingCodes.Any(c => c.StartsWith($"{section}.") && !c.EndsWith(".VIEW", StringComparison.OrdinalIgnoreCase));
+            var hasView = resultingCodes.Contains($"{section}.VIEW", StringComparer.OrdinalIgnoreCase);
+            if (hasOtherAction && !hasView)
+                return Result<EmployeeDto>.Failure($"لا يمكن منح صلاحيات في قسم {section} بدون صلاحية العرض (VIEW).", 400);
         }
 
         _db.EmployeePermissions.RemoveRange(employee.CustomPermissions);
         foreach (var item in request.Permissions)
         {
-            employee.CustomPermissions.Add(new EmployeePermission
+            _db.EmployeePermissions.Add(new EmployeePermission
             {
-                EmployeeId = employee.EmployeeId,
+                EmployeeId = employee.UserId,
                 PermissionId = item.PermissionId,
                 IsGranted = item.IsGranted,
-                UpdatedBy = actorAccountId,
+                UpdatedBy = actorUserId,
                 UpdatedAt = DateTime.UtcNow
             });
         }
 
         employee.Account.TokenVersion += 1;
-        employee.Account.UpdatedAt = DateTime.UtcNow;
 
         _db.HistoryEvents.Add(new HistoryEvent
         {
             EntityType = "employee",
-            EntityId = employee.EmployeeId,
-            Action = "UPDATE_PERMISSIONS",
-            ActorId = actorAccountId,
-            IpAddress = ip,
-            Note = $"تخصيص صلاحيات الموظف: {employee.FullName}"
+            EntityId = employee.UserId,
+            Action = "Update",
+            ActorId = actorUserId,
+            Reason = $"تحديث الصلاحيات الاستثنائية للموظف: {employee.Account.DisplayName}"
         });
 
         await _db.SaveChangesAsync(ct);
 
         var all = await GetAllAsync(ct);
-        return Result<EmployeeDto>.Success(all.Value!.First(e => e.EmployeeId == employee.EmployeeId));
+        return Result<EmployeeDto>.Success(all.Value!.First(e => e.UserId == employee.UserId));
     }
 
-    public async Task<Result<bool>> ChangeStatusAsync(uint employeeId, ChangeEmployeeStatusRequest request, uint actorAccountId, string? ip, CancellationToken ct = default)
+    public async Task<Result<bool>> ChangeStatusAsync(ulong userId, ChangeEmployeeStatusRequest request, ulong actorUserId, CancellationToken ct = default)
     {
         var employee = await _db.Employees
             .Include(e => e.Account)
             .Include(e => e.Role)
-            .FirstOrDefaultAsync(e => e.EmployeeId == employeeId, ct);
-
+            .FirstOrDefaultAsync(e => e.UserId == userId, ct);
         if (employee is null)
             return Result<bool>.Failure("الموظف غير موجود.", 404);
 
         // حماية آخر مدير نظام نشط من التعطيل
-        if (!request.IsActive && employee.Role.Code == "ADMIN" && employee.Account.IsActive)
+        if (!request.IsActive && employee.Role.RoleName.Equals("ADMIN", StringComparison.OrdinalIgnoreCase) && employee.Account.IsActive)
         {
             var activeAdminsCount = await _db.Employees
-                .CountAsync(e => e.Role.Code == "ADMIN" && e.Account.IsActive, ct);
+                .CountAsync(e => e.Role.RoleName == "ADMIN" && e.Account.IsActive, ct);
             if (activeAdminsCount <= 1)
                 return Result<bool>.Failure("لا يمكن تعطيل آخر مدير نظام نشط.", 400);
         }
 
         employee.Account.IsActive = request.IsActive;
         employee.Account.TokenVersion += 1;
-        employee.Account.UpdatedAt = DateTime.UtcNow;
-           _db.HistoryEvents.Add(new HistoryEvent
+
+        _db.HistoryEvents.Add(new HistoryEvent
         {
             EntityType = "employee",
-            EntityId = employee.EmployeeId,
-            Action = request.IsActive ? "ACTIVATE" : "DEACTIVATE",
-            ActorId = actorAccountId,
-            IpAddress = ip,
-            Note = $"{(request.IsActive ? "تفعيل" : "تعطيل")} حساب الموظف: {employee.FullName}"
+            EntityId = employee.UserId,
+            Action = "Update",
+            ActorId = actorUserId,
+            Reason = $"{(request.IsActive ? "تفعيل" : "تعطيل")} حساب الموظف: {employee.Account.DisplayName}"
         });
 
         await _db.SaveChangesAsync(ct);
@@ -222,74 +231,25 @@ public class EmployeeService : IEmployeeService
     {
         var effective = e.Role.RolePermissions
             .Where(rp => rp.IsAllowedForRole && rp.IsDefaultGranted)
-            .Select(rp => rp.Permission.Code)
+            .Select(rp => $"{rp.Permission.SectionCode}.{rp.Permission.ActionCode}")
             .ToHashSet();
 
         foreach (var custom in e.CustomPermissions)
         {
-            if (custom.IsGranted) effective.Add(custom.Permission.Code);
-            else effective.Remove(custom.Permission.Code);
+            var permCode = $"{custom.Permission.SectionCode}.{custom.Permission.ActionCode}";
+            if (custom.IsGranted) effective.Add(permCode);
+            else effective.Remove(permCode);
         }
 
         return new EmployeeDto(
-            e.EmployeeId,
-            e.AccountId,
+            e.UserId,
             e.Account.Username,
-            e.FullName,
+            e.Account.DisplayName,
             e.Phone,
-            e.JobTitle,
             e.RoleId,
-            e.Role.Code,
-            e.Role.Name,
+            e.Role.RoleName,
             e.Account.IsActive,
-            e.HiredAt,
             effective.ToList()
         );
     }
 }
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-  

@@ -27,7 +27,7 @@ public class EmployeesController : ControllerBase
     public async Task<IActionResult> Create([FromBody] CreateEmployeeRequest request, CancellationToken ct)
     {
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
-        var result = await _employeeService.CreateAsync(request, GetActorId(), ip, ct);
+        var result = await _employeeService.CreateAsync(request, GetActorId(),  ct);
         if (!result.IsSuccess) return StatusCode(result.StatusCode, new { error = result.Error });
         return StatusCode(201, result.Value);
     }
@@ -36,7 +36,7 @@ public class EmployeesController : ControllerBase
     public async Task<IActionResult> Update(uint id, [FromBody] UpdateEmployeeRequest request, CancellationToken ct)
     {
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
-        var result = await _employeeService.UpdateAsync(id, request, GetActorId(), ip, ct);
+        var result = await _employeeService.UpdateAsync(id, request, GetActorId(),  ct);
         if (!result.IsSuccess) return StatusCode(result.StatusCode, new { error = result.Error });
         return Ok(result.Value);
     }
@@ -45,7 +45,7 @@ public class EmployeesController : ControllerBase
     public async Task<IActionResult> UpdatePermissions(uint id, [FromBody] UpdateEmployeePermissionsRequest request, CancellationToken ct)
     {
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
-        var result = await _employeeService.UpdatePermissionsAsync(id, request, GetActorId(), ip, ct);
+        var result = await _employeeService.UpdatePermissionsAsync(id, request, GetActorId(),  ct);
         if (!result.IsSuccess) return StatusCode(result.StatusCode, new { error = result.Error });
         return Ok(result.Value);
     }
@@ -54,7 +54,7 @@ public class EmployeesController : ControllerBase
     public async Task<IActionResult> ChangeStatus(uint id, [FromBody] ChangeEmployeeStatusRequest request, CancellationToken ct)
     {
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
-        var result = await _employeeService.ChangeStatusAsync(id, request, GetActorId(), ip, ct);
+        var result = await _employeeService.ChangeStatusAsync(id, request, GetActorId(), ct);
         if (!result.IsSuccess) return StatusCode(result.StatusCode, new { error = result.Error });
         return Ok(new { success = true });
     }

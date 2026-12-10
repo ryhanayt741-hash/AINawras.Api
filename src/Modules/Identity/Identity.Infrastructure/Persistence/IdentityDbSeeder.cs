@@ -1,4 +1,5 @@
 ﻿using Identity.Domain.Entities;
+using Identity.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace Identity.Infrastructure.Persistence;
@@ -17,12 +18,12 @@ public static class IdentityDbSeeder
         {
             var permissions = new List<Permission>
             {
-                new() { Code = "roles.view", Name = "عرض الأدوار والصلاحيات", Module = "Identity" },
-                new() { Code = "roles.manage", Name = "إدارة الأدوار والصلاحيات", Module = "Identity" },
-                new() { Code = "employees.view", Name = "عرض الموظفين", Module = "Identity" },
-                new() { Code = "employees.create", Name = "إنشاء حساب موظف", Module = "Identity" },
-                new() { Code = "employees.edit", Name = "تعديل بيانات وصلاحيات موظف", Module = "Identity" },
-                new() { Code = "employees.deactivate", Name = "تعطيل حساب موظف", Module = "Identity" }
+                new() { SectionCode = "ROLES", ActionCode = "VIEW", IsSpecial = false },
+                new() { SectionCode = "ROLES", ActionCode = "MANAGE", IsSpecial = false },
+                new() { SectionCode = "EMPLOYEES", ActionCode = "VIEW", IsSpecial = false },
+                new() { SectionCode = "EMPLOYEES", ActionCode = "CREATE", IsSpecial = false },
+                new() { SectionCode = "EMPLOYEES", ActionCode = "EDIT", IsSpecial = false },
+                new() { SectionCode = "EMPLOYEES", ActionCode = "DEACTIVATE", IsSpecial = false }
             };
             context.Permissions.AddRange(permissions);
             await context.SaveChangesAsync();
@@ -31,9 +32,9 @@ public static class IdentityDbSeeder
         // 2. إضافة الأدوار النظامية الأساسية (is_system = true)
         if (!await context.Roles.AnyAsync())
         {
-            var adminRole = new Role { Code = "ADMIN", Name = "مدير النظام (المالك)", IsSystem = true, IsActive = true };
-            var managerRole = new Role { Code = "MANAGER", Name = "مدير تشغيل", IsSystem = true, IsActive = true };
-            var staffRole = new Role { Code = "STAFF", Name = "موظف", IsSystem = true, IsActive = true };
+            var adminRole = new Role { RoleName = "ADMIN", IsSystem = true };
+            var managerRole = new Role { RoleName = "MANAGER", IsSystem = true };
+            var staffRole = new Role { RoleName = "STAFF", IsSystem = true };
 
             context.Roles.AddRange(adminRole, managerRole, staffRole);
             await context.SaveChangesAsync();
@@ -49,17 +50,19 @@ public static class IdentityDbSeeder
                     IsDefaultGranted = true
                 });
             }
+
             await context.SaveChangesAsync();
         }
 
         // 3. إنشاء حساب Admin افتراضي للدخول الأول
         if (!await context.UserAccounts.AnyAsync(u => u.Username == "admin"))
         {
-            var adminRole = await context.Roles.FirstAsync(r => r.Code == "ADMIN");
+            var adminRole = await context.Roles.FirstAsync(r => r.RoleName == "ADMIN");
             var adminAccount = new UserAccount
             {
                 Username = "admin",
                 PasswordHash = passwordHasher("Admin@12345"),
+                DisplayName = "مدير النظام الرئيسي",
                 AccountKind = "EMPLOYEE",
                 IsActive = true,
                 TokenVersion = 1
@@ -69,12 +72,11 @@ public static class IdentityDbSeeder
 
             context.Employees.Add(new Employee
             {
-                AccountId = adminAccount.AccountId,
+                UserId = adminAccount.UserId,
                 AccountKind = "EMPLOYEE",
-                RoleId = adminRole.RoleId,
-                FullName = "مدير النظام الرئيسي",
-                JobTitle = "System Administrator"
+                RoleId = adminRole.RoleId
             });
+
             await context.SaveChangesAsync();
         }
     }

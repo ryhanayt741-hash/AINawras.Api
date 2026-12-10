@@ -17,7 +17,7 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken ct)
     {
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
-        var result = await _authService.LoginAsync(request, ip, ct);
+        var result = await _authService.LoginAsync(request,  ct);
 
         if (!result.IsSuccess)
             return StatusCode(result.StatusCode, new { error = result.Error });
@@ -31,7 +31,7 @@ public class AuthController : ControllerBase
     {
         var accountId = uint.Parse(User.FindFirst("account_id")!.Value);
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
-        var result = await _authService.LogoutAsync(accountId, ip, ct);
+        var result = await _authService.LogoutAsync(accountId,  ct);
 
         if (!result.IsSuccess)
             return StatusCode(result.StatusCode, new { error = result.Error });

@@ -18,7 +18,7 @@ public class AuthService : IAuthService
         _jwt = jwt;
     }
 
-    public async Task<Result<LoginResponse>> LoginAsync(LoginRequest request, string? ipAddress, CancellationToken ct = default)
+    public async Task<Result<LoginResponse>> LoginAsync(LoginRequest request, CancellationToken ct = default)
     {
         var account = await _db.UserAccounts
             .Include(a => a.Employee!)
@@ -33,32 +33,30 @@ public class AuthService : IAuthService
         if (account is null || account.Employee is null||!BCrypt.Net.BCrypt.Verify(request.Password, account.PasswordHash))
             return Result<LoginResponse>.Failure("اسم المستخدم أو كلمة المرور غير صحيحة.", 401);
 
-        if (!account.IsActive || !account.Employee.Role.IsActive)
+        if (!account.IsActive)
             return Result<LoginResponse>.Failure("هذا الحساب معطّل حالياً، يرجى مراجعة الإدارة.", 403);
 
         // حساب الصلاحيات الفعلية (صلاحيات الدور + الاستثناءات الفردية)
         var effectivePermissions = account.Employee.Role.RolePermissions
             .Where(rp => rp.IsAllowedForRole && rp.IsDefaultGranted)
-            .Select(rp => rp.Permission.Code)
+            .Select(rp => $"{rp.Permission.SectionCode}.{rp.Permission.ActionCode}")
             .ToHashSet();
 
         foreach (var custom in account.Employee.CustomPermissions)
         {
-            if (custom.IsGranted) effectivePermissions.Add(custom.Permission.Code);
-            else effectivePermissions.Remove(custom.Permission.Code);
+            var permCode = $"{custom.Permission.SectionCode}.{custom.Permission.ActionCode}";
+            if (custom.IsGranted) effectivePermissions.Add(permCode);
+            else effectivePermissions.Remove(permCode);
         }
-
-        account.LastLoginAt = DateTime.UtcNow;
 
         // تسجيل حدث الدخول في سجل التدقيق history_event
         _db.HistoryEvents.Add(new HistoryEvent
         {
             EntityType = "user_account",
-            EntityId = account.AccountId,
-            Action = "LOGIN",
-            ActorId = account.AccountId,
-            IpAddress = ipAddress,
-            Note = $"تسجيل دخول الموظف: {account.Employee.FullName}"
+            EntityId = account.UserId,
+            Action = "Login",
+            ActorId = account.UserId,
+            Reason = $"تسجيل دخول الموظف: {account.DisplayName}"
         });
 
         await _db.SaveChangesAsync(ct);
@@ -68,17 +66,16 @@ public class AuthService : IAuthService
         return Result<LoginResponse>.Success(new LoginResponse(
             token,
             expiresAt,
-            account.AccountId,
-            account.Employee.EmployeeId,
-            account.Employee.FullName,
-            account.Employee.Role.Code,
+            account.UserId,
+            account.DisplayName,
+            account.Employee.Role.RoleName,
             effectivePermissions.ToList()
         ));
     }
 
-    public async Task<Result<bool>> LogoutAsync(uint accountId, string? ipAddress, CancellationToken ct = default)
+    public async Task<Result<bool>> LogoutAsync(ulong userId, CancellationToken ct = default)
     {
-        var account = await _db.UserAccounts.FirstOrDefaultAsync(a => a.AccountId == accountId, ct);
+        var account = await _db.UserAccounts.FirstOrDefaultAsync(a => a.UserId == userId, ct);
         if (account is null)
             return Result<bool>.Failure("الحساب غير موجود.", 404);
 
@@ -87,11 +84,10 @@ public class AuthService : IAuthService
         _db.HistoryEvents.Add(new HistoryEvent
         {
             EntityType = "user_account",
-            EntityId = account.AccountId,
-            Action = "LOGOUT",
-            ActorId = account.AccountId,
-            IpAddress = ipAddress,
-            Note = "تسجيل خروج الموظف وإبطال الجلسة"
+            EntityId = account.UserId,
+            Action = "Update",
+            ActorId = account.UserId,
+            Reason = "تسجيل خروج الموظف وإبطال الجلسة"
         });
 
         await _db.SaveChangesAsync(ct);

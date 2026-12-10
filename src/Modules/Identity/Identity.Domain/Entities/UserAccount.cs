@@ -2,15 +2,15 @@
 
 public class UserAccount
 {
-    public uint AccountId { get; set; }
-    public string Username { get; set; } = string.Empty;
+    public ulong UserId { get; set; } // PK, UK1 (مطابق لـ BIGINT UNSIGNED)
+    public string Username { get; set; } = string.Empty; // UK
     public string PasswordHash { get; set; } = string.Empty;
-    public string AccountKind { get; set; } = "EMPLOYEE"; // EMPLOYEE | TRADER
+    public string DisplayName { get; set; } = string.Empty; // مطابق لـ display_name
     public bool IsActive { get; set; } = true;
-    public uint TokenVersion { get; set; } = 1; // لإبطال الجلسات فوراً (G-04)
-    public DateTime? LastLoginAt { get; set; }
+    public string AccountKind { get; set; } = "EMPLOYEE"; // UK1, CHK
+    public uint TokenVersion { get; set; } = 1; // لإبطال الجلسة فوراً عند التعطيل
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
-    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
+    // Navigation Properties
     public Employee? Employee { get; set; }
 }

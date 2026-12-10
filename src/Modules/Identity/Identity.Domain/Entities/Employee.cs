@@ -2,15 +2,10 @@
 
 public class Employee
 {
-    public uint EmployeeId { get; set; }
-    public uint AccountId { get; set; }
-    public string AccountKind { get; set; } = "EMPLOYEE"; // للـ Composite FK
-    public uint RoleId { get; set; }
-    public string FullName { get; set; } = string.Empty;
+    public ulong UserId { get; set; } // PK, FK* (مطابق لـ user_id BIGINT UNSIGNED)
+    public string AccountKind { get; set; } = "EMPLOYEE"; // FK*, CHK
+    public uint RoleId { get; set; } // FK (مطابق لـ role_id INT UNSIGNED)
     public string? Phone { get; set; }
-    public string? JobTitle { get; set; }
-    public DateTime HiredAt { get; set; } = DateTime.UtcNow;
-
     public UserAccount Account { get; set; } = null!;
     public Role Role { get; set; } = null!;
     public ICollection<EmployeePermission> CustomPermissions { get; set; } = new List<EmployeePermission>();

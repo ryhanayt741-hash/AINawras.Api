@@ -34,7 +34,7 @@ public class RolesController : ControllerBase
     public async Task<IActionResult> Create([FromBody] CreateRoleRequest request, CancellationToken ct)
     {
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
-        var result = await _roleService.CreateRoleAsync(request, GetActorId(), ip, ct);
+        var result = await _roleService.CreateRoleAsync(request, GetActorId(), ct);
         if (!result.IsSuccess) return StatusCode(result.StatusCode, new { error = result.Error });
         return StatusCode(result.StatusCode, result.Value);
     }
@@ -43,7 +43,7 @@ public class RolesController : ControllerBase
     public async Task<IActionResult> Update(uint id, [FromBody] UpdateRoleRequest request, CancellationToken ct)
     {
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
-        var result = await _roleService.UpdateRoleAsync(id, request, GetActorId(), ip, ct);
+        var result = await _roleService.UpdateRoleAsync(id, request, GetActorId(),  ct);
         if (!result.IsSuccess) return StatusCode(result.StatusCode, new { error = result.Error });
         return Ok(result.Value);
     }

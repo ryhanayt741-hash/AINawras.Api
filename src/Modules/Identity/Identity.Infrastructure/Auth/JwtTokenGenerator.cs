@@ -1,9 +1,9 @@
-using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
-using System.Text;
 using Identity.Domain.Entities;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Text;
 
 namespace Identity.Infrastructure.Auth;
 
@@ -24,11 +24,11 @@ public class JwtTokenGenerator
 
         var claims = new List<Claim>
         {
-            new(JwtRegisteredClaimNames.Sub, account.AccountId.ToString()),
-            new("account_id", account.AccountId.ToString()),
-            new("employee_id", employee.EmployeeId.ToString()),
+            new(JwtRegisteredClaimNames.Sub, account.UserId.ToString()),
+            new("user_id", account.UserId.ToString()),
             new("username", account.Username),
-            new("role", employee.Role.Code),
+            new("display_name", account.DisplayName),
+            new("role", employee.Role.RoleName),
             new("token_version", account.TokenVersion.ToString())
         };
 

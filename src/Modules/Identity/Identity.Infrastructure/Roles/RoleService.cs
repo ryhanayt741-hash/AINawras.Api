@@ -24,15 +24,13 @@ public class RoleService : IRoleService
 
         var dtos = roles.Select(r => new RoleDto(
             r.RoleId,
-            r.Code,
-            r.Name,
+            r.RoleName,
             r.IsSystem,
-            r.IsActive,
             r.RolePermissions.Select(rp => new PermissionDto(
                 rp.PermissionId,
-                rp.Permission.Code,
-                rp.Permission.Name,
-                rp.Permission.Name,
+                rp.Permission.SectionCode,
+                rp.Permission.ActionCode,
+                rp.Permission.IsSpecial,
                 rp.IsAllowedForRole,
                 rp.IsDefaultGranted
             )).ToList()
@@ -44,24 +42,27 @@ public class RoleService : IRoleService
     public async Task<Result<List<PermissionDto>>> GetAllPermissionsAsync(CancellationToken ct = default)
     {
         var perms = await _db.Permissions.AsNoTracking()
-            .Select(p => new PermissionDto(p.PermissionId, p.Code, p.Name, p.Name, true, false))
+            .Select(p => new PermissionDto(p.PermissionId, p.SectionCode, p.ActionCode, p.IsSpecial, true, false))
             .ToListAsync(ct);
 
         return Result<List<PermissionDto>>.Success(perms);
     }
 
-    public async Task<Result<RoleDto>> CreateRoleAsync(CreateRoleRequest request, uint actorAccountId, string? ip, CancellationToken ct = default)
+    public async Task<Result<RoleDto>> CreateRoleAsync(CreateRoleRequest request, ulong actorUserId, CancellationToken ct = default)
     {
-        var exists = await _db.Roles.AnyAsync(r => r.Code == request.Code.ToUpper(), ct);
+        var normalizedName = request.RoleName.Trim();
+        var exists = await _db.Roles.AnyAsync(r => r.RoleName == normalizedName, ct);
         if (exists)
-            return Result<RoleDto>.Failure("رمز الدور مستخدم مسبقاً.", 409);
+            return Result<RoleDto>.Failure("اسم الدور مستخدم مسبقاً.", 409);
+
+        var validation = await ValidateRolePermissionsAsync(normalizedName, request.Permissions, ct);
+        if (!validation.IsSuccess)
+            return Result<RoleDto>.Failure(validation.Error!, validation.StatusCode);
 
         var role = new Role
         {
-            Code = request.Code.Trim().ToUpper(),
-            Name = request.NameAr.Trim(),
-            IsSystem = false,
-            IsActive = true
+            RoleName = normalizedName,
+            IsSystem = false
         };
 
         foreach (var p in request.Permissions)
@@ -81,10 +82,9 @@ public class RoleService : IRoleService
         {
             EntityType = "role",
             EntityId = role.RoleId,
-            Action = "CREATE",
-            ActorId = actorAccountId,
-            IpAddress = ip,
-            Note = $"إنشاء دور جديد: {role.Name} ({role.Code})"
+            Action = "Create",
+            ActorId = actorUserId,
+            Reason = $"إنشاء دور جديد: {role.RoleName}"
         });
         await _db.SaveChangesAsync(ct);
 
@@ -92,7 +92,7 @@ public class RoleService : IRoleService
         return Result<RoleDto>.Success(all.Value!.First(r => r.RoleId == role.RoleId));
     }
 
-    public async Task<Result<RoleDto>> UpdateRoleAsync(uint roleId, UpdateRoleRequest request, uint actorAccountId, string? ip, CancellationToken ct = default)
+    public async Task<Result<RoleDto>> UpdateRoleAsync(uint roleId, UpdateRoleRequest request, ulong actorUserId, CancellationToken ct = default)
     {
         var role = await _db.Roles
             .Include(r => r.RolePermissions)
@@ -101,12 +101,16 @@ public class RoleService : IRoleService
         if (role is null)
             return Result<RoleDto>.Failure("الدور غير موجود.", 404);
 
-        // حماية الأدوار النظامية (is_system) من التعطيل
-        if (role.IsSystem && !request.IsActive)
-            return Result<RoleDto>.Failure("لا يمكن تعطيل دور أساسي في النظام.", 400);
+        var normalizedName = request.RoleName.Trim();
 
-        role.Name = request.NameAr.Trim();
-        role.IsActive = request.IsActive;
+        // حماية الأدوار النظامية (is_system) من تغيير اسمها الأساسي
+        if (role.IsSystem && !role.RoleName.Equals(normalizedName, StringComparison.OrdinalIgnoreCase))
+            return Result<RoleDto>.Failure("لا يمكن تغيير اسم دور أساسي في النظام.", 400);
+        var validation = await ValidateRolePermissionsAsync(normalizedName, request.Permissions, ct);
+        if (!validation.IsSuccess)
+            return Result<RoleDto>.Failure(validation.Error!, validation.StatusCode);
+
+        role.RoleName = normalizedName;
 
         // تحديث صلاحيات الدور
         _db.RolePermissions.RemoveRange(role.RolePermissions);
@@ -133,10 +137,9 @@ public class RoleService : IRoleService
         {
             EntityType = "role",
             EntityId = role.RoleId,
-            Action = "UPDATE",
-            ActorId = actorAccountId,
-            IpAddress = ip,
-            Note = $"تعديل الدور وصلاحياته: {role.Name}"
+            Action = "Update",
+            ActorId = actorUserId,
+            Reason = $"تعديل الدور وصلاحياته: {role.RoleName}"
         });
 
         await _db.SaveChangesAsync(ct);
@@ -144,11 +147,50 @@ public class RoleService : IRoleService
         var all = await GetAllRolesAsync(ct);
         return Result<RoleDto>.Success(all.Value!.First(r => r.RoleId == role.RoleId));
     }
+
+    private async Task<Result<bool>> ValidateRolePermissionsAsync(string roleName, List<RolePermissionInput> inputs, CancellationToken ct)
+    {
+        var allPermissions = await _db.Permissions.AsNoTracking().ToListAsync(ct);
+        var grantedPerms = new List<Permission>();
+
+        foreach (var item in inputs)
+        {
+            var perm = allPermissions.FirstOrDefault(p => p.PermissionId == item.PermissionId);
+            if (perm is null)
+                return Result<bool>.Failure($"الصلاحية رقم {item.PermissionId} غير موجودة.", 400);
+
+            if (item.IsDefaultGranted && !item.IsAllowedForRole)
+                return Result<bool>.Failure("لا يمكن منح صلاحية افتراضياً وهي غير مسموحة للدور.", 400);
+
+            if (item.IsDefaultGranted)
+            {
+                // قيود مدير المستودع (Warehouse Manager)
+                if (roleName.Equals("WAREHOUSE_MANAGER", StringComparison.OrdinalIgnoreCase) ||
+                    roleName.Contains("Warehouse", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (perm.SectionCode.Equals("ADMIN", StringComparison.OrdinalIgnoreCase) ||
+                        perm.SectionCode.Equals("PRICES", StringComparison.OrdinalIgnoreCase) ||
+                        (perm.SectionCode.Equals("ORDERS", StringComparison.OrdinalIgnoreCase) &&
+                         perm.ActionCode.Equals("CANCEL", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        return Result<bool>.Failure("لا يمكن منح مدير المستودع صلاحيات الإدارة أو الأسعار أو إلغاء الطلبيات.", 400);
+                    }
+                }
+                grantedPerms.Add(perm);
+            }
+        }
+
+        // التحقق من قاعدة تبعية العرض (VIEW) لكل قسم
+        foreach (var section in grantedPerms.Select(p => p.SectionCode).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var hasOtherAction = grantedPerms.Any(p => p.SectionCode.Equals(section, StringComparison.OrdinalIgnoreCase) &&
+                                                       !p.ActionCode.Equals("VIEW", StringComparison.OrdinalIgnoreCase));
+            var hasView = grantedPerms.Any(p => p.SectionCode.Equals(section, StringComparison.OrdinalIgnoreCase) &&
+                                                p.ActionCode.Equals("VIEW", StringComparison.OrdinalIgnoreCase));
+            if (hasOtherAction && !hasView)
+                return Result<bool>.Failure($"لا يمكن منح صلاحيات في قسم {section} بدون صلاحية العرض (VIEW).", 400);
+        }
+
+        return Result<bool>.Success(true);
+    }
 }
-
-
-
-        
-
-
-    
